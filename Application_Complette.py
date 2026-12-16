@@ -1298,7 +1298,8 @@ menu = st.sidebar.radio("Sélectionnez la fonction :", [
     "7° Sagathèque & Dossier d'Assurance Certifié",
     "8° Recherche par titre / réalisateur / acteur & IMDb",
     "9° Statistiques complètes de la collection",
-    "10° Scanner Étagère & Tranches en Réalité Augmentée (Spine HUD AR)"
+    "10° Scanner Étagère & Tranches en Réalité Augmentée (Spine HUD AR)",
+    "11° Suivi Collection Steelbook 4K (MCU / DC / Marvel Hors-MCU)"
 ])
 
 # Paramétrage logistique RACK dans la barre latérale (Étendu & Haute Capacité)
@@ -3071,6 +3072,295 @@ elif menu == "10° Scanner Étagère & Tranches en Réalité Augmentée (Spine H
                 st.rerun()
 
         st.dataframe(pd.DataFrame(st.session_state['wishlist_data']), use_container_width=True, hide_index=True)
+
+
+
+# ==============================================================================
+
+# ==============================================================================
+# FONCTION 11 : SUIVI STEELBOOK 4K (MCU / DC / MARVEL HORS-MCU) — AUTONOME EN CODE
+# ==============================================================================
+elif menu == "11° Suivi Collection Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
+    import superhero_data as shd
+
+    st.title("🛡️ Suivi Collection Steelbook 4K Ultra HD & Complétion")
+    st.markdown("Suivi autonome intégré de votre collection de **Steelbooks 4K** sur les 3 univers majeurs (**MCU**, **DC Universe**, **Marvel Hors-MCU**). Mise à jour des titres, statuts et emplacements directement dans l'application.")
+
+    # Chargement des données (embarquées avec persistance JSON automatique)
+    if 'sh_collection' not in st.session_state:
+        st.session_state['sh_collection'] = shd.load_superheroes_data()
+
+    data_mcu = st.session_state['sh_collection']['MCU']
+    data_dc = st.session_state['sh_collection']['DC']
+    data_fox = st.session_state['sh_collection']['HORS_MCU']
+
+    # Onglets d'affichage et d'édition
+    tab_syn, tab_mcu, tab_dc, tab_fox, tab_edit, tab_inex = st.tabs([
+        "📊 Synthèse Globale",
+        "🔴 Marvel MCU (38)",
+        "🔵 Univers DC (41)",
+        "🟣 Marvel Hors-MCU (28)",
+        "✏️ Édition & Mise à Jour",
+        "ℹ️ Non Édités en SB 4K (11)"
+    ])
+
+    # Calcul des métriques réactives
+    def compute_stats(items, cat_name):
+        tot = len(items)
+        inex = sum(1 for x in items if str(x.get("Existence SB 4K", "")).strip().lower().startswith("non") or str(x.get("Statut Steelbook 4K", "")).strip().lower().startswith("inexistant"))
+        plafond = tot - inex
+        acquis = sum(1 for x in items if "ok" in str(x.get("Statut Steelbook 4K", "")).lower())
+        qte_sb = sum(int(x.get("Qté SB 4K", 0) or 0) for x in items)
+        cmd = sum(1 for x in items if "commande" in str(x.get("Suivi Achat (Statut)", "")).lower())
+        reste = max(0, plafond - acquis - cmd)
+        tx_plafond = (acquis / plafond * 100) if plafond > 0 else 0
+        tx_cmd = ((acquis + cmd) / plafond * 100) if plafond > 0 else 0
+        return {
+            "Univers": cat_name,
+            "Total Films": tot,
+            "Inexistants SB 4K": inex,
+            "Plafond Réel": plafond,
+            "SB 4K Acquis": acquis,
+            "Qté SB 4K": qte_sb,
+            "En Commande": cmd,
+            "Reste Réel à Trouver": reste,
+            "% Plafond Réalisable": f"{tx_plafond:.1f} %",
+            "% avec Commandes": f"{tx_cmd:.1f} %",
+            "_acquis_num": acquis,
+            "_cmd_num": cmd,
+            "_plafond_num": plafond,
+            "_tot_num": tot
+        }
+
+    s_mcu = compute_stats(data_mcu, "Marvel MCU (Phases 1 à 6)")
+    s_dc = compute_stats(data_dc, "Univers DC (Films Live & LEGO)")
+    s_fox = compute_stats(data_fox, "Marvel Hors-MCU (Sony / Fox)")
+
+    tot_films_all = s_mcu["_tot_num"] + s_dc["_tot_num"] + s_fox["_tot_num"]
+    tot_plafond_all = s_mcu["_plafond_num"] + s_dc["_plafond_num"] + s_fox["_plafond_num"]
+    tot_acquis_all = s_mcu["_acquis_num"] + s_dc["_acquis_num"] + s_fox["_acquis_num"]
+    tot_cmd_all = s_mcu["_cmd_num"] + s_dc["_cmd_num"] + s_fox["_cmd_num"]
+    tot_qte_all = s_mcu["Qté SB 4K"] + s_dc["Qté SB 4K"] + s_fox["Qté SB 4K"]
+    tot_reste_all = max(0, tot_plafond_all - tot_acquis_all - tot_cmd_all)
+    pct_glob = (tot_acquis_all / tot_plafond_all * 100) if tot_plafond_all > 0 else 0
+    pct_cmd_glob = ((tot_acquis_all + tot_cmd_all) / tot_plafond_all * 100) if tot_plafond_all > 0 else 0
+
+    s_total = {
+        "Univers": "TOTAL GÉNÉRAL",
+        "Total Films": tot_films_all,
+        "Inexistants SB 4K": s_mcu["Inexistants SB 4K"] + s_dc["Inexistants SB 4K"] + s_fox["Inexistants SB 4K"],
+        "Plafond Réel": tot_plafond_all,
+        "SB 4K Acquis": tot_acquis_all,
+        "Qté SB 4K": tot_qte_all,
+        "En Commande": tot_cmd_all,
+        "Reste Réel à Trouver": tot_reste_all,
+        "% Plafond Réalisable": f"{pct_glob:.1f} %",
+        "% avec Commandes": f"{pct_cmd_glob:.1f} %"
+    }
+
+    # --------------------------------------------------------------------------
+    # TAB 1 : SYNTHÈSE GLOBALE
+    # --------------------------------------------------------------------------
+    with tab_syn:
+        st.subheader("1. Synthèse Globale de Complétion (Calculée en direct)")
+        df_summary = pd.DataFrame([
+            {k: v for k, v in row.items() if not k.startswith('_')}
+            for row in [s_mcu, s_dc, s_fox, s_total]
+        ])
+        st.dataframe(df_summary, use_container_width=True, hide_index=True)
+
+        st.markdown("---")
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Plafond Réalisable", f"{tot_plafond_all} films", f"sur {tot_films_all} catalogue")
+        c2.metric("Steelbooks 4K Acquis", f"{tot_acquis_all} titres", f"{pct_glob:.1f} % du plafond")
+        c3.metric("Commandes en Cours", f"{tot_cmd_all} titres", "en attente réception")
+        c4.metric("Complétion Totale", f"{tot_acquis_all + tot_cmd_all} / {tot_plafond_all}", f"{pct_cmd_glob:.1f} % avec commandes")
+
+        st.markdown("---")
+        st.subheader("2. Avancement par Phase MCU")
+        phases_list = sorted(list(set(x.get("Phase", "") for x in data_mcu if x.get("Phase"))))
+        phases_rows = []
+        for ph in phases_list:
+            items_ph = [x for x in data_mcu if x.get("Phase") == ph]
+            n_tot = len(items_ph)
+            n_ok = sum(1 for x in items_ph if "ok" in str(x.get("Statut Steelbook 4K", "")).lower())
+            n_cmd = sum(1 for x in items_ph if "commande" in str(x.get("Suivi Achat (Statut)", "")).lower())
+            n_rst = max(0, n_tot - n_ok - n_cmd)
+            pct = (n_ok / n_tot * 100) if n_tot > 0 else 0
+            phases_rows.append({
+                "Phase MCU": ph,
+                "Total Films": n_tot,
+                "SB 4K Acquis": n_ok,
+                "En Commande": n_cmd,
+                "Restants à trouver": n_rst,
+                "% Complétion": f"{pct:.1f} %"
+            })
+        st.dataframe(pd.DataFrame(phases_rows), use_container_width=True, hide_index=True)
+
+    # --------------------------------------------------------------------------
+    # TAB 2 : MARVEL MCU (38)
+    # --------------------------------------------------------------------------
+    with tab_mcu:
+        st.subheader("🔴 Marvel Cinematic Universe (MCU) — 38 Films")
+        df_mcu = pd.DataFrame(data_mcu)
+        
+        c_f1, c_f2 = st.columns(2)
+        with c_f1:
+            stat_options = sorted(list(set(df_mcu["Statut Steelbook 4K"].dropna().astype(str).unique())))
+            flt_mcu_stat = st.multiselect("Filtrer par Statut Steelbook 4K :", stat_options, default=[], key="sh_flt_mcu_stat")
+        with c_f2:
+            phase_options = sorted(list(set(df_mcu["Phase"].dropna().astype(str).unique())))
+            flt_mcu_ph = st.multiselect("Filtrer par Phase :", phase_options, default=[], key="sh_flt_mcu_ph")
+
+        df_mcu_show = df_mcu.copy()
+        if flt_mcu_stat:
+            df_mcu_show = df_mcu_show[df_mcu_show["Statut Steelbook 4K"].isin(flt_mcu_stat)]
+        if flt_mcu_ph:
+            df_mcu_show = df_mcu_show[df_mcu_show["Phase"].isin(flt_mcu_ph)]
+
+        cols_mcu = ["N°", "Phase", "Titre du film", "Année", "Statut Steelbook 4K", "Qté SB 4K", "Supports Actuels", "Emplacement WMS", "Suivi Achat (Statut)"]
+        cols_mcu = [c for c in cols_mcu if c in df_mcu_show.columns]
+        st.dataframe(df_mcu_show[cols_mcu], use_container_width=True, hide_index=True)
+
+        st.markdown("##### 🛒 Titres MCU encore à acquérir en Steelbook 4K :")
+        to_buy_mcu = df_mcu[~df_mcu["Statut Steelbook 4K"].str.lower().str.contains("ok")][cols_mcu]
+        st.dataframe(to_buy_mcu, use_container_width=True, hide_index=True)
+
+    # --------------------------------------------------------------------------
+    # TAB 3 : UNIVERS DC (41)
+    # --------------------------------------------------------------------------
+    with tab_dc:
+        st.subheader("🔵 Univers DC (41 Films dont 36 Existants en SB 4K)")
+        df_dc = pd.DataFrame(data_dc)
+
+        c_dc1, c_dc2 = st.columns(2)
+        with c_dc1:
+            stat_dc_opts = sorted(list(set(df_dc["Statut Steelbook 4K"].dropna().astype(str).unique())))
+            flt_dc_stat = st.multiselect("Filtrer par Statut :", stat_dc_opts, default=[], key="sh_flt_dc_stat")
+        with c_dc2:
+            arc_opts = sorted(list(set(df_dc["Arc / Univers"].dropna().astype(str).unique())))
+            flt_dc_arc = st.multiselect("Filtrer par Arc / Univers :", arc_opts, default=[], key="sh_flt_dc_arc")
+
+        df_dc_show = df_dc.copy()
+        if flt_dc_stat:
+            df_dc_show = df_dc_show[df_dc_show["Statut Steelbook 4K"].isin(flt_dc_stat)]
+        if flt_dc_arc:
+            df_dc_show = df_dc_show[df_dc_show["Arc / Univers"].isin(flt_dc_arc)]
+
+        cols_dc = ["N°", "Arc / Univers", "Titre du film", "Année", "Existence SB 4K", "Statut Steelbook 4K", "Qté SB 4K", "Supports Actuels", "Emplacement WMS", "Suivi Achat (Statut)"]
+        cols_dc = [c for c in cols_dc if c in df_dc_show.columns]
+        st.dataframe(df_dc_show[cols_dc], use_container_width=True, hide_index=True)
+
+        st.markdown("##### 🛒 Titres DC encore à acquérir en Steelbook 4K (éditions existantes) :")
+        to_buy_dc = df_dc[(~df_dc["Existence SB 4K"].str.lower().str.startswith("non")) & (~df_dc["Statut Steelbook 4K"].str.lower().str.contains("ok"))][cols_dc]
+        st.dataframe(to_buy_dc, use_container_width=True, hide_index=True)
+
+    # --------------------------------------------------------------------------
+    # TAB 4 : MARVEL HORS-MCU (28)
+    # --------------------------------------------------------------------------
+    with tab_fox:
+        st.subheader("🟣 Marvel Hors-MCU (Sony / Fox / Classiques) — 28 Films")
+        df_fox = pd.DataFrame(data_fox)
+
+        c_fx1, c_fx2 = st.columns(2)
+        with c_fx1:
+            stat_fox_opts = sorted(list(set(df_fox["Statut Steelbook 4K"].dropna().astype(str).unique())))
+            flt_fox_stat = st.multiselect("Filtrer par Statut :", stat_fox_opts, default=[], key="sh_flt_fox_stat")
+        with c_fx2:
+            fran_opts = sorted(list(set(df_fox["Franchise"].dropna().astype(str).unique())))
+            flt_fox_fran = st.multiselect("Filtrer par Franchise :", fran_opts, default=[], key="sh_flt_fox_fran")
+
+        df_fox_show = df_fox.copy()
+        if flt_fox_stat:
+            df_fox_show = df_fox_show[df_fox_show["Statut Steelbook 4K"].isin(flt_fox_stat)]
+        if flt_fox_fran:
+            df_fox_show = df_fox_show[df_fox_show["Franchise"].isin(flt_fox_fran)]
+
+        cols_fox = ["N°", "Franchise", "Titre du film", "Année", "Existence SB 4K", "Statut Steelbook 4K", "Qté SB 4K", "Supports Actuels", "Emplacement WMS", "Suivi Achat (Statut)"]
+        cols_fox = [c for c in cols_fox if c in df_fox_show.columns]
+        st.dataframe(df_fox_show[cols_fox], use_container_width=True, hide_index=True)
+
+        st.markdown("##### 🛒 Titres Hors-MCU à acquérir en Steelbook 4K (éditions existantes) :")
+        to_buy_fox = df_fox[(~df_fox["Existence SB 4K"].str.lower().str.startswith("non")) & (~df_fox["Statut Steelbook 4K"].str.lower().str.contains("ok"))][cols_fox]
+        st.dataframe(to_buy_fox, use_container_width=True, hide_index=True)
+
+    # --------------------------------------------------------------------------
+    # TAB 5 : ÉDITION & MISE À JOUR DIRECTE
+    # --------------------------------------------------------------------------
+    with tab_edit:
+        st.subheader("✏️ Mise à jour d'un film dans votre collection")
+        st.markdown("Modifiez le statut, l'emplacement en rack ou la quantité d'un titre. La mise à jour est enregistrée instantanément dans l'application.")
+
+        cat_choice = st.selectbox("1. Choisir l'univers du film :", ["Marvel MCU (38)", "Univers DC (41)", "Marvel Hors-MCU (28)"], key="sh_edit_cat")
+        key_map = {"Marvel MCU (38)": "MCU", "Univers DC (41)": "DC", "Marvel Hors-MCU (28)": "HORS_MCU"}
+        selected_key = key_map[cat_choice]
+        items_list = st.session_state['sh_collection'][selected_key]
+
+        movie_titles = [m.get("Titre du film", "") for m in items_list]
+        selected_title = st.selectbox("2. Choisir le film à mettre à jour :", movie_titles, key="sh_edit_movie")
+
+        # Trouver le film
+        film_idx = next((i for i, f in enumerate(items_list) if f.get("Titre du film") == selected_title), None)
+        if film_idx is not None:
+            curr_film = items_list[film_idx]
+
+            col_ed1, col_ed2 = st.columns(2)
+            with col_ed1:
+                st.info(f"**Titre :** {curr_film.get('Titre du film')} ({curr_film.get('Année')})")
+                new_status = st.selectbox(
+                    "Statut Steelbook 4K :",
+                    ["OK - Steelbook 4K", "À remplacer (Boîtier standard)", "À upgrader (Steelbook non-4K)", "Inexistant en SB 4K"],
+                    index=["OK - Steelbook 4K", "À remplacer (Boîtier standard)", "À upgrader (Steelbook non-4K)", "Inexistant en SB 4K"].index(curr_film.get("Statut Steelbook 4K")) if curr_film.get("Statut Steelbook 4K") in ["OK - Steelbook 4K", "À remplacer (Boîtier standard)", "À upgrader (Steelbook non-4K)", "Inexistant en SB 4K"] else 0
+                )
+                new_qte = st.number_input("Quantité d'exemplaires SB 4K :", min_value=0, max_value=20, value=int(curr_film.get("Qté SB 4K") or 0))
+                new_suivi = st.selectbox(
+                    "Suivi Achat / Statut :",
+                    ["Déjà en collection", "En cours de commande", "À rechercher", "Non édité"],
+                    index=["Déjà en collection", "En cours de commande", "À rechercher", "Non édité"].index(curr_film.get("Suivi Achat (Statut)")) if curr_film.get("Suivi Achat (Statut)") in ["Déjà en collection", "En cours de commande", "À rechercher", "Non édité"] else 0
+                )
+
+            with col_ed2:
+                new_supports = st.text_input("Supports actuels :", value=str(curr_film.get("Supports Actuels", "")))
+                new_emplacement = st.text_input("Emplacement WMS (ex: RACK 20 // ÉTAGÈRE 05 // POSITION 10) :", value=str(curr_film.get("Emplacement WMS", "")))
+                new_prio = st.text_input("Priorité / Note :", value=str(curr_film.get("Priorité Achat", "")))
+
+            if st.button("💾 Enregistrer les modifications pour ce film", type="primary", key="sh_btn_save_film"):
+                curr_film["Statut Steelbook 4K"] = new_status
+                curr_film["Qté SB 4K"] = int(new_qte)
+                curr_film["Suivi Achat (Statut)"] = new_suivi
+                curr_film["Supports Actuels"] = new_supports
+                curr_film["Emplacement WMS"] = new_emplacement
+                curr_film["Priorité Achat"] = new_prio
+
+                st.session_state['sh_collection'][selected_key][film_idx] = curr_film
+                shd.save_superheroes_data(st.session_state['sh_collection'])
+                st.success(f"✅ Film « {selected_title} » mis à jour avec succès dans l'application !")
+                st.rerun()
+
+        st.markdown("---")
+        with st.expander("🔄 Réinitialisation aux valeurs d'origine du catalogue"):
+            if st.button("⚠️ Réinitialiser toutes les données aux valeurs d'origine (Reset)", key="sh_btn_reset"):
+                shd.reset_to_defaults()
+                st.session_state['sh_collection'] = shd.load_superheroes_data()
+                st.warning("Données réinitialisées au catalogue source.")
+                st.rerun()
+
+    # --------------------------------------------------------------------------
+    # TAB 6 : NON ÉDITÉS EN STEELBOOK 4K
+    # --------------------------------------------------------------------------
+    with tab_inex:
+        st.subheader("ℹ️ Films de la Collection N'Existant Pas en Steelbook 4K Ultra HD (11 Titres)")
+        st.markdown("Ces 11 titres sont déduits du plafond réalisable de complétion (107 ➔ 96) car aucune édition officielle Steelbook 4K n'existe sur le marché physique :")
+
+        inex_rows = []
+        for x in data_dc:
+            if str(x.get("Existence SB 4K", "")).lower().startswith("non"):
+                inex_rows.append({"Univers": "Univers DC", "Arc / Franchise": x.get("Arc / Univers", ""), "Titre": x.get("Titre du film"), "Année": x.get("Année"), "Supports": x.get("Supports Actuels")})
+        for x in data_fox:
+            if str(x.get("Existence SB 4K", "")).lower().startswith("non"):
+                inex_rows.append({"Univers": "Marvel Hors-MCU", "Arc / Franchise": x.get("Franchise", ""), "Titre": x.get("Titre du film"), "Année": x.get("Année"), "Supports": x.get("Supports Actuels")})
+
+        st.dataframe(pd.DataFrame(inex_rows), use_container_width=True, hide_index=True)
 
 
 # FONCTION 4 : STATISTIQUES COMPLÈTES DE LA COLLECTION
