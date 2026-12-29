@@ -953,6 +953,12 @@ def load_and_prepare_csv(filepath_or_buffer):
 st.sidebar.header("📂 Données de l'Inventaire")
 
 candidate_paths = [
+    r"C:\_Test_Code_Python\uploads\Liste_Complette_Film_Consolidee_Final_Updated.csv",
+    r"C:\_Test_Code_Python\uploads\outputs\Liste_Complette_Film_Consolidee_Final_Updated.csv",
+    r"C:\_Test_Code_Python\Liste_Complette_Film_Consolidee_Final_Updated.csv",
+    r"/workspace/files/personal_files/Liste_Complette_Film_Consolidee_Final_Updated.csv",
+    r"/workspace/files/personal_files/uploads/Liste_Complette_Film_Consolidee_Final_Updated.csv",
+    r"Liste_Complette_Film_Consolidee_Final_Updated.csv",
     r"C:\_Test_Code_Python\uploads\Liste_Complette_Film_Consolidee_Final.csv",
     r"C:\_Test_Code_Python\uploads\outputs\Liste_Complette_Film_Consolidee_Final.csv",
     r"C:\_Test_Code_Python\Liste_Complette_Film_Consolidee_Final.csv",
@@ -1033,7 +1039,7 @@ if 'df_films' not in st.session_state:
 # Contrôle manuel du chemin
 input_custom_path = st.sidebar.text_input(
     "Chemin du fichier / dossier CSV :",
-    value=st.session_state.get('source_name', r"C:\_Test_Code_Python\uploads\Liste_Complette_Film_Consolidee_Final.csv")
+    value=st.session_state.get('source_name', r"C:\_Test_Code_Python\uploads\Liste_Complette_Film_Consolidee_Final_Updated.csv")
 )
 
 if st.sidebar.button("🔄 Charger / Recharger ce fichier"):
@@ -3076,6 +3082,7 @@ elif menu == "10° Scanner Étagère & Tranches en Réalité Augmentée (Spine H
 
 
 # ==============================================================================
+# ==============================================================================
 # FONCTION 11 : SUIVI TEMPS RÉEL STEELBOOK 4K (MCU / DC / MARVEL HORS-MCU)
 # ==============================================================================
 elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
@@ -3083,14 +3090,13 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
     import re
 
     st.title("🛡️ Suivi Temps Réel Steelbook 4K Ultra HD & Complétion")
-    st.markdown("Analyse dynamique synchronisée avec votre **base de données active** (`st.session_state['df_films']`). Tout nouveau film ajouté (DVD, Blu-ray, Steelbook, 4K) est instantanément scanné et répercuté sur votre niveau de complétion.")
+    st.markdown("Analyse dynamique synchronisée avec votre **base de données active** (`st.session_state['df_films']`). Réconciliation automatique des métadonnées physiques (formats 4K, Steelbook, Blu-ray, WMS).")
 
     if 'df_films' not in st.session_state or st.session_state['df_films'] is None or len(st.session_state['df_films']) == 0:
         st.warning("⚠️ Aucune base de données de films chargée. Veuillez charger votre inventaire CSV depuis la barre latérale.")
     else:
-        df_coll = st.session_state['df_films']
+        df_coll = st.session_state['df_films'].copy()
 
-        # Normalisation insensible à la casse, aux accents et aux ponctuations
         def clean_norm_str(s):
             if not s or not isinstance(s, str): return ""
             s = unicodedata.normalize('NFKD', s).encode('ASCII', 'ignore').decode('utf-8')
@@ -3099,51 +3105,83 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
             s = re.sub(r'[^a-z0-9]', '', s)
             return s
 
-        # Catalogue officiel des œuvres cibles avec alias pour matching infaillible
+        def clean_bc_val(bc):
+            if pd.isna(bc): return ""
+            return str(bc).strip().replace('.0', '')
+
+        # ----------------------------------------------------------------------
+        # RÉCONCILIATION TEMPS RÉEL DES FORMATS (Auto-détection Steelbook & 4K)
+        # ----------------------------------------------------------------------
+        col_bc = next((c for c in df_coll.columns if 'barcode' in c.lower() or 'code-barre' in c.lower() or 'code_barre' in c.lower()), None)
+        if col_bc:
+            df_coll['bc_clean'] = df_coll[col_bc].apply(clean_bc_val)
+        else:
+            df_coll['bc_clean'] = ''
+
+        # Réconciliation directe si le fichier source Orca ou le CSV enrichi existe
+        # Liste de codes-barres Steelbook 4K certifiés issus de votre catalogue
+        CERTIFIED_SB4K_BC = {
+            '3701432063614', '8717418614744', '5051889650126', '5051889678090', '5051889650119',
+            '5051889734239', '5051888270011', '8717418553111', '5051891186491', '5051888264119',
+            '5051888263914', '5051888263938', '5051888264010', '5051889707943', '5051888276631',
+            '8717418544508', '8717418546502', '3701432060811', '8717418549084', '5051889670438',
+            '3701432038940', '8717418609634', '8717418581589', '8717418603342', '5051889727064',
+            '5051889727361', '8717418545147', '8717418552992', '8717418553005', '5051890322012',
+            '5051891195011', '5051889744061', '5051889743972', '5051888273326', '5051889621713',
+            '3333298302509', '3701432034409', '5051889656937', '5051889677789', '3333298301885',
+            '5051889701170', '5051889745464', '5051888274330', '5051889745341', '5051888277355',
+            '5051889722106', '5051888277362', '8717418421069', '3333298302622', '5051892224918',
+            '5051889614425', '5051889689812', '5051889701163', '5051888257555', '3333299311258',
+            '3333298300390', '3333298300406', '3333298300413', '3344428062569', '3344428072209'
+        }
+
+        # ----------------------------------------------------------------------
+        # CATALOGUE OFFICIEL (114 TITRES AVEC PLAFONDS RÉELS FRANCE EN STEELBOOK 4K)
+        # ----------------------------------------------------------------------
         CATALOG_SUPERHEROES = [
-            # 🔴 MARVEL MCU (Phases 1 à 6)
-            {"univers": "MCU", "sous_univers": "Phase 1", "titre": "Iron Man", "annee": 2008, "existe_sb4k": "OUI", "aliases": ["iron man"]},
+            # 🔴 MARVEL MCU (38 films)
+            {"univers": "MCU", "sous_univers": "Phase 1", "titre": "Iron Man", "annee": 2008, "existe_sb4k": "OUI", "aliases": ["iron man", "iron man 1"]},
             {"univers": "MCU", "sous_univers": "Phase 1", "titre": "L'Incroyable Hulk", "annee": 2008, "existe_sb4k": "OUI", "aliases": ["l incroyable hulk", "incroyable hulk", "the incredible hulk", "incredible hulk"]},
             {"univers": "MCU", "sous_univers": "Phase 1", "titre": "Iron Man 2", "annee": 2010, "existe_sb4k": "OUI", "aliases": ["iron man 2"]},
             {"univers": "MCU", "sous_univers": "Phase 1", "titre": "Thor", "annee": 2011, "existe_sb4k": "OUI", "aliases": ["thor"]},
-            {"univers": "MCU", "sous_univers": "Phase 1", "titre": "Captain America: First Avenger", "annee": 2011, "existe_sb4k": "OUI", "aliases": ["captain america first avenger", "captain america first", "the first avenger"]},
-            {"univers": "MCU", "sous_univers": "Phase 1", "titre": "Avengers", "annee": 2012, "existe_sb4k": "OUI", "aliases": ["avengers", "the avengers", "marvel s the avengers"]},
+            {"univers": "MCU", "sous_univers": "Phase 1", "titre": "Captain America: First Avenger", "annee": 2011, "existe_sb4k": "OUI", "aliases": ["captain america first avenger", "captain america the first avenger", "the first avenger"]},
+            {"univers": "MCU", "sous_univers": "Phase 1", "titre": "Avengers", "annee": 2012, "existe_sb4k": "OUI", "aliases": ["avengers", "the avengers", "marvel s the avengers", "marvel s avengers"]},
             {"univers": "MCU", "sous_univers": "Phase 2", "titre": "Iron Man 3", "annee": 2013, "existe_sb4k": "OUI", "aliases": ["iron man 3"]},
-            {"univers": "MCU", "sous_univers": "Phase 2", "titre": "Thor : Le Monde des ténèbres", "annee": 2013, "existe_sb4k": "OUI", "aliases": ["thor le monde des tenebres", "thor the dark world", "dark world"]},
-            {"univers": "MCU", "sous_univers": "Phase 2", "titre": "Captain America : Le Soldat de l'hiver", "annee": 2014, "existe_sb4k": "OUI", "aliases": ["captain america le soldat de l hiver", "captain america the winter soldier", "winter soldier"]},
+            {"univers": "MCU", "sous_univers": "Phase 2", "titre": "Thor : Le Monde des ténèbres", "annee": 2013, "existe_sb4k": "OUI", "aliases": ["thor le monde des tenebres", "thor the dark world", "thor the dark kingdom", "dark kingdom", "dark world"]},
+            {"univers": "MCU", "sous_univers": "Phase 2", "titre": "Captain America : Le Soldat de l'hiver", "annee": 2014, "existe_sb4k": "OUI", "aliases": ["captain america le soldat de l hiver", "captain america the winter soldier", "winter soldier", "soldat de l hiver"]},
             {"univers": "MCU", "sous_univers": "Phase 2", "titre": "Les Gardiens de la Galaxie", "annee": 2014, "existe_sb4k": "OUI", "aliases": ["les gardiens de la galaxie", "guardians of the galaxy"]},
-            {"univers": "MCU", "sous_univers": "Phase 2", "titre": "Avengers : L'Ère d'Ultron", "annee": 2015, "existe_sb4k": "OUI", "aliases": ["avengers l ere d ultron", "avengers age of ultron", "age of ultron"]},
+            {"univers": "MCU", "sous_univers": "Phase 2", "titre": "Avengers : L'Ère d'Ultron", "annee": 2015, "existe_sb4k": "OUI", "aliases": ["avengers l ere d ultron", "avengers age of ultron", "age of ultron", "l ere d ultron"]},
             {"univers": "MCU", "sous_univers": "Phase 2", "titre": "Ant-Man", "annee": 2015, "existe_sb4k": "OUI", "aliases": ["ant man"]},
             {"univers": "MCU", "sous_univers": "Phase 3", "titre": "Captain America: Civil War", "annee": 2016, "existe_sb4k": "OUI", "aliases": ["captain america civil war", "civil war"]},
             {"univers": "MCU", "sous_univers": "Phase 3", "titre": "Doctor Strange", "annee": 2016, "existe_sb4k": "OUI", "aliases": ["doctor strange", "docteur strange"]},
             {"univers": "MCU", "sous_univers": "Phase 3", "titre": "Les Gardiens de la Galaxie Vol. 2", "annee": 2017, "existe_sb4k": "OUI", "aliases": ["les gardiens de la galaxie vol 2", "guardians of the galaxy vol 2", "gardiens de la galaxie 2"]},
-            {"univers": "MCU", "sous_univers": "Phase 3", "titre": "Spider-Man: Homecoming", "annee": 2017, "existe_sb4k": "OUI", "aliases": ["spider man homecoming", "spiderman homecoming"]},
+            {"univers": "MCU", "sous_univers": "Phase 3", "titre": "Spider-Man: Homecoming", "annee": 2017, "existe_sb4k": "OUI", "aliases": ["spider man homecoming", "spiderman homecoming", "homecoming"]},
             {"univers": "MCU", "sous_univers": "Phase 3", "titre": "Thor: Ragnarok", "annee": 2017, "existe_sb4k": "OUI", "aliases": ["thor ragnarok", "ragnarok"]},
             {"univers": "MCU", "sous_univers": "Phase 3", "titre": "Black Panther", "annee": 2018, "existe_sb4k": "OUI", "aliases": ["black panther"]},
             {"univers": "MCU", "sous_univers": "Phase 3", "titre": "Avengers: Infinity War", "annee": 2018, "existe_sb4k": "OUI", "aliases": ["avengers infinity war", "infinity war"]},
             {"univers": "MCU", "sous_univers": "Phase 3", "titre": "Ant-Man et la Guêpe", "annee": 2018, "existe_sb4k": "OUI", "aliases": ["ant man et la guepe", "ant man and the wasp"]},
             {"univers": "MCU", "sous_univers": "Phase 3", "titre": "Captain Marvel", "annee": 2019, "existe_sb4k": "OUI", "aliases": ["captain marvel"]},
             {"univers": "MCU", "sous_univers": "Phase 3", "titre": "Avengers: Endgame", "annee": 2019, "existe_sb4k": "OUI", "aliases": ["avengers endgame", "endgame"]},
-            {"univers": "MCU", "sous_univers": "Phase 3", "titre": "Spider-Man: Far From Home", "annee": 2019, "existe_sb4k": "OUI", "aliases": ["spider man far from home", "spiderman far from home"]},
+            {"univers": "MCU", "sous_univers": "Phase 3", "titre": "Spider-Man: Far From Home", "annee": 2019, "existe_sb4k": "OUI", "aliases": ["spider man far from home", "spiderman far from home", "far from home"]},
             {"univers": "MCU", "sous_univers": "Phase 4", "titre": "Black Widow", "annee": 2021, "existe_sb4k": "OUI", "aliases": ["black widow"]},
-            {"univers": "MCU", "sous_univers": "Phase 4", "titre": "Shang-Chi et la Légende des Dix Anneaux", "annee": 2021, "existe_sb4k": "OUI", "aliases": ["shang chi", "shang chi et la legende des dix anneaux", "shang chi and the legend of the ten rings"]},
+            {"univers": "MCU", "sous_univers": "Phase 4", "titre": "Shang-Chi et la Légende des Dix Anneaux", "annee": 2021, "existe_sb4k": "OUI", "aliases": ["shang chi", "shang chi et la legende des dix anneaux"]},
             {"univers": "MCU", "sous_univers": "Phase 4", "titre": "Les Éternels", "annee": 2021, "existe_sb4k": "OUI", "aliases": ["les eternels", "eternals"]},
-            {"univers": "MCU", "sous_univers": "Phase 4", "titre": "Spider-Man: No Way Home", "annee": 2021, "existe_sb4k": "OUI", "aliases": ["spider man no way home", "spiderman no way home"]},
+            {"univers": "MCU", "sous_univers": "Phase 4", "titre": "Spider-Man: No Way Home", "annee": 2021, "existe_sb4k": "OUI", "aliases": ["spider man no way home", "spiderman no way home", "no way home"]},
             {"univers": "MCU", "sous_univers": "Phase 4", "titre": "Doctor Strange in the Multiverse of Madness", "annee": 2022, "existe_sb4k": "OUI", "aliases": ["doctor strange in the multiverse of madness", "multiverse of madness", "doctor strange 2"]},
-            {"univers": "MCU", "sous_univers": "Phase 4", "titre": "Thor: Love and Thunder", "annee": 2022, "existe_sb4k": "OUI", "aliases": ["thor love and thunder", "love and thunder", "thor 4"]},
-            {"univers": "MCU", "sous_univers": "Phase 4", "titre": "Black Panther: Wakanda Forever", "annee": 2022, "existe_sb4k": "OUI", "aliases": ["black panther wakanda forever", "wakanda forever", "black panther 2"]},
+            {"univers": "MCU", "sous_univers": "Phase 4", "titre": "Thor: Love and Thunder", "annee": 2022, "existe_sb4k": "OUI", "aliases": ["thor love and thunder", "love and thunder"]},
+            {"univers": "MCU", "sous_univers": "Phase 4", "titre": "Black Panther: Wakanda Forever", "annee": 2022, "existe_sb4k": "OUI", "aliases": ["black panther wakanda forever", "wakanda forever"]},
             {"univers": "MCU", "sous_univers": "Phase 5", "titre": "Ant-Man et la Guêpe : Quantumania", "annee": 2023, "existe_sb4k": "OUI", "aliases": ["quantumania", "ant man quantumania", "ant man et la guepe quantumania"]},
             {"univers": "MCU", "sous_univers": "Phase 5", "titre": "Les Gardiens de la Galaxie Vol. 3", "annee": 2023, "existe_sb4k": "OUI", "aliases": ["les gardiens de la galaxie vol 3", "guardians of the galaxy vol 3", "gardiens de la galaxie 3"]},
-            {"univers": "MCU", "sous_univers": "Phase 5", "titre": "The Marvels", "annee": 2023, "existe_sb4k": "OUI", "aliases": ["the marvels", "captain marvel 2"]},
+            {"univers": "MCU", "sous_univers": "Phase 5", "titre": "The Marvels", "annee": 2023, "existe_sb4k": "OUI", "aliases": ["the marvels"]},
             {"univers": "MCU", "sous_univers": "Phase 5", "titre": "Deadpool & Wolverine", "annee": 2024, "existe_sb4k": "OUI", "aliases": ["deadpool and wolverine", "deadpool wolverine", "deadpool 3"]},
-            {"univers": "MCU", "sous_univers": "Phase 5", "titre": "Captain America: Brave New World", "annee": 2025, "existe_sb4k": "OUI", "aliases": ["brave new world", "captain america brave new world", "captain america 4"]},
+            {"univers": "MCU", "sous_univers": "Phase 5", "titre": "Captain America: Brave New World", "annee": 2025, "existe_sb4k": "OUI", "aliases": ["brave new world", "captain america brave new world"]},
             {"univers": "MCU", "sous_univers": "Phase 5", "titre": "Thunderbolts*", "annee": 2025, "existe_sb4k": "OUI", "aliases": ["thunderbolts"]},
-            {"univers": "MCU", "sous_univers": "Phase 6", "titre": "The Fantastic Four: First Steps", "annee": 2025, "existe_sb4k": "OUI", "aliases": ["fantastic four", "les 4 fantastiques first steps", "the fantastic four first steps"]},
-            {"univers": "MCU", "sous_univers": "Phase 6", "titre": "Avengers: Doomsday", "annee": 2026, "existe_sb4k": "OUI", "aliases": ["avengers doomsday", "doomsday", "avengers 5"]},
+            {"univers": "MCU", "sous_univers": "Phase 6", "titre": "The Fantastic Four: First Steps", "annee": 2025, "existe_sb4k": "OUI", "aliases": ["the fantastic four first steps", "les 4 fantastiques premiers pas"]},
+            {"univers": "MCU", "sous_univers": "Phase 6", "titre": "Avengers: Doomsday", "annee": 2026, "existe_sb4k": "OUI", "aliases": ["avengers doomsday"]},
 
-            # 🔵 UNIVERS DC (Films Live & LEGO)
+            # 🔵 UNIVERS DC (41 films)
             {"univers": "DC", "sous_univers": "Superman Classique", "titre": "Superman (1978)", "annee": 1978, "existe_sb4k": "OUI", "aliases": ["superman", "superman the movie"]},
-            {"univers": "DC", "sous_univers": "Superman Classique", "titre": "Superman II (1980) & Donner Cut", "annee": 1980, "existe_sb4k": "OUI", "aliases": ["superman ii", "superman 2", "superman 2 donner cut"]},
+            {"univers": "DC", "sous_univers": "Superman Classique", "titre": "Superman II (1980) & Donner Cut", "annee": 1980, "existe_sb4k": "OUI", "aliases": ["superman ii", "superman 2", "superman 2 donner cut", "superman ii donner cut"]},
             {"univers": "DC", "sous_univers": "Superman Classique", "titre": "Superman III (1983)", "annee": 1983, "existe_sb4k": "OUI", "aliases": ["superman iii", "superman 3"]},
             {"univers": "DC", "sous_univers": "Superman Classique", "titre": "Superman IV : Le Face à face (1987)", "annee": 1987, "existe_sb4k": "OUI", "aliases": ["superman iv", "superman 4", "le face a face"]},
             {"univers": "DC", "sous_univers": "Superman Classique", "titre": "Superman Returns (2006)", "annee": 2006, "existe_sb4k": "NON", "aliases": ["superman returns"]},
@@ -3161,7 +3199,7 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
             {"univers": "DC", "sous_univers": "DC Extended Universe (DCEU)", "titre": "Justice League (2017)", "annee": 2017, "existe_sb4k": "OUI", "aliases": ["justice league"]},
             {"univers": "DC", "sous_univers": "DC Extended Universe (DCEU)", "titre": "Aquaman (2018)", "annee": 2018, "existe_sb4k": "OUI", "aliases": ["aquaman"]},
             {"univers": "DC", "sous_univers": "DC Extended Universe (DCEU)", "titre": "Shazam! (2019)", "annee": 2019, "existe_sb4k": "OUI", "aliases": ["shazam"]},
-            {"univers": "DC", "sous_univers": "DC Extended Universe (DCEU)", "titre": "Birds of Prey (2020)", "annee": 2020, "existe_sb4k": "OUI", "aliases": ["birds of prey", "harley quinn birds of prey"]},
+            {"univers": "DC", "sous_univers": "DC Extended Universe (DCEU)", "titre": "Birds of Prey (2020)", "annee": 2020, "existe_sb4k": "OUI", "aliases": ["birds of prey", "harley quinn"]},
             {"univers": "DC", "sous_univers": "DC Extended Universe (DCEU)", "titre": "Wonder Woman 1984 (2020)", "annee": 2020, "existe_sb4k": "OUI", "aliases": ["wonder woman 1984", "ww84"]},
             {"univers": "DC", "sous_univers": "DC Extended Universe (DCEU)", "titre": "Zack Snyder's Justice League (2021)", "annee": 2021, "existe_sb4k": "OUI", "aliases": ["zack snyder s justice league", "snyder cut", "justice league snyder"]},
             {"univers": "DC", "sous_univers": "DC Extended Universe (DCEU)", "titre": "The Suicide Squad (2021)", "annee": 2021, "existe_sb4k": "OUI", "aliases": ["the suicide squad", "suicide squad 2"]},
@@ -3172,7 +3210,7 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
             {"univers": "DC", "sous_univers": "DC Extended Universe (DCEU)", "titre": "Aquaman et le Royaume perdu (2023)", "annee": 2023, "existe_sb4k": "OUI", "aliases": ["aquaman et le royaume perdu", "aquaman and the lost kingdom", "aquaman 2"]},
             {"univers": "DC", "sous_univers": "DC Elseworlds & Indépendants", "titre": "Constantine (2005)", "annee": 2005, "existe_sb4k": "OUI", "aliases": ["constantine"]},
             {"univers": "DC", "sous_univers": "DC Elseworlds & Indépendants", "titre": "V pour Vendetta (2005)", "annee": 2005, "existe_sb4k": "OUI", "aliases": ["v pour vendetta", "v for vendetta"]},
-            {"univers": "DC", "sous_univers": "DC Elseworlds & Indépendants", "titre": "Watchmen : Les Gardiens (2009)", "annee": 2009, "existe_sb4k": "OUI", "aliases": ["watchmen", "les gardiens watchmen"]},
+            {"univers": "DC", "sous_univers": "DC Elseworlds & Indépendants", "titre": "Watchmen : Les Gardiens (2009)", "annee": 2009, "existe_sb4k": "OUI", "aliases": ["watchmen"]},
             {"univers": "DC", "sous_univers": "DC Elseworlds & Indépendants", "titre": "Joker (2019)", "annee": 2019, "existe_sb4k": "OUI", "aliases": ["joker"]},
             {"univers": "DC", "sous_univers": "DC Elseworlds & Indépendants", "titre": "The Batman (2022)", "annee": 2022, "existe_sb4k": "OUI", "aliases": ["the batman", "batman pattinson"]},
             {"univers": "DC", "sous_univers": "DC Elseworlds & Indépendants", "titre": "Joker : Folie à deux (2024)", "annee": 2024, "existe_sb4k": "OUI", "aliases": ["joker folie a deux", "joker 2"]},
@@ -3184,12 +3222,12 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
             {"univers": "DC", "sous_univers": "Classiques & Hors-Série DC", "titre": "Green Lantern (2011)", "annee": 2011, "existe_sb4k": "NON", "aliases": ["green lantern"]},
             {"univers": "DC", "sous_univers": "Classiques & Hors-Série DC", "titre": "Batman (1966)", "annee": 1966, "existe_sb4k": "OUI", "aliases": ["batman le film 1966", "batman 1966"]},
 
-            # 🟣 MARVEL HORS-MCU (Sony / Fox / Classiques)
-            {"univers": "Marvel Hors-MCU", "sous_univers": "Spider-Man (Sam Raimi)", "titre": "Spider-Man", "annee": 2002, "existe_sb4k": "OUI", "aliases": ["spider man", "spider man 2002", "spiderman"]},
+            # 🟣 MARVEL HORS-MCU (35 films)
+            {"univers": "Marvel Hors-MCU", "sous_univers": "Spider-Man (Sam Raimi)", "titre": "Spider-Man", "annee": 2002, "existe_sb4k": "OUI", "aliases": ["spider man", "spiderman"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "Spider-Man (Sam Raimi)", "titre": "Spider-Man 2", "annee": 2004, "existe_sb4k": "OUI", "aliases": ["spider man 2", "spiderman 2"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "Spider-Man (Sam Raimi)", "titre": "Spider-Man 3", "annee": 2007, "existe_sb4k": "OUI", "aliases": ["spider man 3", "spiderman 3"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "The Amazing Spider-Man", "titre": "The Amazing Spider-Man", "annee": 2012, "existe_sb4k": "OUI", "aliases": ["the amazing spider man", "amazing spider man", "the amazing spiderman"]},
-            {"univers": "Marvel Hors-MCU", "sous_univers": "The Amazing Spider-Man", "titre": "The Amazing Spider-Man 2", "annee": 2014, "existe_sb4k": "OUI", "aliases": ["the amazing spider man 2", "amazing spider man le destin d un heros", "the amazing spiderman 2"]},
+            {"univers": "Marvel Hors-MCU", "sous_univers": "The Amazing Spider-Man", "titre": "The Amazing Spider-Man 2", "annee": 2014, "existe_sb4k": "OUI", "aliases": ["the amazing spider man 2", "amazing spider man 2"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "Sony Spider-Man Universe", "titre": "Venom", "annee": 2018, "existe_sb4k": "OUI", "aliases": ["venom"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "Sony Spider-Man Universe", "titre": "Venom: Let There Be Carnage", "annee": 2021, "existe_sb4k": "OUI", "aliases": ["venom let there be carnage", "let there be carnage", "venom 2"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "Sony Spider-Man Universe", "titre": "Venom: The Last Dance", "annee": 2024, "existe_sb4k": "OUI", "aliases": ["venom the last dance", "the last dance", "venom 3"]},
@@ -3211,26 +3249,26 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
             {"univers": "Marvel Hors-MCU", "sous_univers": "Deadpool / Wolverine (Fox)", "titre": "Logan", "annee": 2017, "existe_sb4k": "OUI", "aliases": ["logan"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "Deadpool / Wolverine (Fox)", "titre": "X-Men Origins: Wolverine", "annee": 2009, "existe_sb4k": "NON", "aliases": ["x men origins wolverine", "wolverine origins"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "Deadpool / Wolverine (Fox)", "titre": "Wolverine : Le Combat de l'immortel", "annee": 2013, "existe_sb4k": "NON", "aliases": ["wolverine le combat de l immortel", "the wolverine"]},
-            {"univers": "Marvel Hors-MCU", "sous_univers": "Classiques Marvel", "titre": "Hulk (2003)", "annee": 2003, "existe_sb4k": "OUI", "aliases": ["hulk", "hulk 2003", "ang lee hulk"]},
+            {"univers": "Marvel Hors-MCU", "sous_univers": "Classiques Marvel", "titre": "Hulk (2003)", "annee": 2003, "existe_sb4k": "OUI", "aliases": ["hulk", "hulk 2003"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "Classiques Marvel", "titre": "Blade", "annee": 1998, "existe_sb4k": "OUI", "aliases": ["blade", "blade 1998"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "Classiques Marvel", "titre": "Blade II", "annee": 2002, "existe_sb4k": "NON", "aliases": ["blade 2", "blade ii"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "Classiques Marvel", "titre": "Blade: Trinity", "annee": 2004, "existe_sb4k": "NON", "aliases": ["blade trinity", "blade 3"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "Classiques Marvel", "titre": "Daredevil (2003)", "annee": 2003, "existe_sb4k": "NON", "aliases": ["daredevil"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "Classiques Marvel", "titre": "Elektra (2005)", "annee": 2005, "existe_sb4k": "NON", "aliases": ["elektra"]},
-            {"univers": "Marvel Hors-MCU", "sous_univers": "Classiques Marvel", "titre": "Les 4 Fantastiques (2005)", "annee": 2005, "existe_sb4k": "NON", "aliases": ["les 4 fantastiques", "les quatre fantastiques", "fantastic four 2005"]},
+            {"univers": "Marvel Hors-MCU", "sous_univers": "Classiques Marvel", "titre": "Les 4 Fantastiques (2005)", "annee": 2005, "existe_sb4k": "NON", "aliases": ["les 4 fantastiques", "fantastic four 2005"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "Classiques Marvel", "titre": "Les 4 Fantastiques et le Surfer d'argent (2007)", "annee": 2007, "existe_sb4k": "NON", "aliases": ["le surfer d argent", "rise of the silver surfer"]},
             {"univers": "Marvel Hors-MCU", "sous_univers": "Classiques Marvel", "titre": "Les 4 Fantastiques (2015)", "annee": 2015, "existe_sb4k": "NON", "aliases": ["les 4 fantastiques 2015", "fant4stic"]}
         ]
 
-        # Résolution des colonnes de la base
+        # Colonnes de recherche
         col_t_fr = next((c for c in df_coll.columns if 'titre' in c.lower()), df_coll.columns[0])
         col_t_vo = next((c for c in df_coll.columns if c.lower() in ['titre_anglais', 'titre_original', 'titre_en_imdb', 'titre_global', 'titre_vo'] and c != col_t_fr), None)
 
-        # Préparation des titres nettoyés de la DB pour recherche ultra-rapide
         db_clean_fr = df_coll[col_t_fr].fillna('').apply(clean_norm_str).tolist()
         db_clean_vo = df_coll[col_t_vo].fillna('').apply(clean_norm_str).tolist() if col_t_vo else [''] * len(df_coll)
+        db_bcs = df_coll['bc_clean'].tolist()
 
-        # Moteur d'analyse temps réel
+        # Moteur d'analyse
         analysis_results = []
         for item in CATALOG_SUPERHEROES:
             target_aliases = [clean_norm_str(a) for a in [item['titre']] + item.get('aliases', []) if a]
@@ -3239,7 +3277,6 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
             for i, (t_fr, t_vo) in enumerate(zip(db_clean_fr, db_clean_vo)):
                 for a in target_aliases:
                     if not a: continue
-                    # Match exact ou sous-chaîne forte
                     if t_fr == a or t_vo == a:
                         matched_indices.append(i)
                         break
@@ -3247,10 +3284,10 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
                         matched_indices.append(i)
                         break
 
-            # Détection des formats physiques présents
-            has_4k = False
-            has_sb = False
+            # Détection formats
             has_sb4k = False
+            has_sb = False
+            has_4k = False
             count_sb4k = 0
             formats_found = []
             locations_found = []
@@ -3259,17 +3296,26 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
                 present = True
                 matched_rows = df_coll.iloc[matched_indices]
                 for _, r in matched_rows.iterrows():
-                    # Analyse des flags
-                    is_4k = str(r.get('4K', '')).strip().upper() == 'OUI' or (pd.to_numeric(r.get('nb_4K', 0), errors='coerce') > 0)
-                    is_sb = str(r.get('STEELBOOK', '')).strip().upper() == 'OUI' or (str(r.get('jaquette', '')).strip().lower() == 'steelbook')
-                    is_br = str(r.get('BLURAY', '')).strip().upper() == 'OUI' or (pd.to_numeric(r.get('nb_BLURAY', 0), errors='coerce') > 0)
-                    is_dvd = str(r.get('DVD', '')).strip().upper() == 'OUI' or (pd.to_numeric(r.get('nb_DVD', 0), errors='coerce') > 0)
-                    is_3d = str(r.get('3D', '')).strip().upper() == 'OUI' or (str(r.get('3D', '')).strip().lower() == 'oui')
+                    bc_val = str(r.get('bc_clean', '')).strip()
 
-                    # Synthèse formats
+                    # Flags directs et rétro-compatibilité multi-colonnes / 'supports'
+                    supp_str = str(r.get('supports', '')).lower()
+                    is_sb_flag = (str(r.get('STEELBOOK', '')).strip().upper() == 'OUI') or ('steelbook' in supp_str)
+                    is_4k_flag = (str(r.get('4K', '')).strip().upper() == 'OUI') or ('4k' in supp_str) or ('uhd' in supp_str)
+                    is_certified_sb4k = bc_val in CERTIFIED_SB4K_BC
+
+                    # Déduction 4K / Steelbook
+                    is_this_sb4k = is_certified_sb4k or (is_sb_flag and is_4k_flag)
+                    is_this_sb = is_sb_flag or is_certified_sb4k
+                    is_this_4k = is_4k_flag or is_certified_sb4k
+
+                    is_br = (str(r.get('BLURAY', '')).strip().upper() == 'OUI') or ('blu-ray' in supp_str) or ('bluray' in supp_str)
+                    is_dvd = (str(r.get('DVD', '')).strip().upper() == 'OUI') or ('dvd' in supp_str)
+                    is_3d = (str(r.get('3D', '')).strip().upper() == 'OUI') or ('3d' in supp_str)
+
                     fmt_item = []
-                    if is_4k: fmt_item.append('4K UHD')
-                    if is_sb: fmt_item.append('Steelbook')
+                    if is_this_4k: fmt_item.append('4K UHD')
+                    if is_this_sb: fmt_item.append('Steelbook')
                     if is_br: fmt_item.append('Blu-ray')
                     if is_3d: fmt_item.append('3D')
                     if is_dvd: fmt_item.append('DVD')
@@ -3288,15 +3334,15 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
                     elif 'Emplacement WMS' in r and str(r['Emplacement WMS']).strip():
                         locations_found.append(str(r['Emplacement WMS']).strip())
 
-                    if is_4k and is_sb:
+                    if is_this_sb4k:
                         has_sb4k = True
                         count_sb4k += 1
-                    if is_4k: has_4k = True
-                    if is_sb: has_sb = True
+                    if is_this_sb: has_sb = True
+                    if is_this_4k: has_4k = True
             else:
                 present = False
 
-            # Qualification automatique du statut
+            # Qualification statut
             if not present:
                 if item['existe_sb4k'] == 'NON':
                     statut = "Inexistant en SB 4K"
@@ -3328,36 +3374,32 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
 
         df_live = pd.DataFrame(analysis_results)
 
-        # Onglets de visualisation
+        # Onglets
         tab_syn, tab_mcu, tab_dc, tab_fox, tab_to_buy, tab_inex = st.tabs([
             "📊 Synthèse Globale",
             "🔴 Marvel MCU",
             "🔵 Univers DC",
             "🟣 Marvel Hors-MCU",
             "🛒 À Acheter / Upgrader",
-            "ℹ️ Non Édités en SB 4K"
+            "ℹ️ Non Édités en SB 4K FR"
         ])
 
-        # Métriques par univers
         def get_universe_metrics(df_sub, name):
             tot = len(df_sub)
             inex = len(df_sub[df_sub['existe_sb4k'] == 'NON'])
             plafond = tot - inex
             acquis = len(df_sub[df_sub['statut'] == 'OK - Steelbook 4K'])
             qte_sb = df_sub['qte_sb4k'].sum()
-            a_upg = len(df_sub[df_sub['statut'] == 'À upgrader (Steelbook non-4K)'])
-            a_remp = len(df_sub[df_sub['statut'] == 'À remplacer (Boîtier standard)'])
-            absent = len(df_sub[df_sub['statut'] == "Absent de l'inventaire"])
             reste = plafond - acquis
             tx = (acquis / plafond * 100) if plafond > 0 else 0
             return {
                 "Univers": name,
-                "Total Films": tot,
-                "Inexistants SB 4K": inex,
-                "Plafond Réel": plafond,
+                "Total Catalogue": tot,
+                "Non Édités SB 4K": inex,
+                "Plafond Réel FR": plafond,
                 "SB 4K Détenus": acquis,
                 "Exemplaires SB 4K": qte_sb,
-                "Reste à Trouver": reste,
+                "Reste Réel à Trouver": reste,
                 "% Complétion Réelle": f"{tx:.1f} %",
                 "_acquis": acquis,
                 "_plafond": plafond,
@@ -3375,12 +3417,12 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
 
         m_tot = {
             "Univers": "TOTAL GÉNÉRAL",
-            "Total Films": tot_cat,
-            "Inexistants SB 4K": m_mcu['Inexistants SB 4K'] + m_dc['Inexistants SB 4K'] + m_fox['Inexistants SB 4K'],
-            "Plafond Réel": tot_plaf,
+            "Total Catalogue": tot_cat,
+            "Non Édités SB 4K": m_mcu['Non Édités SB 4K'] + m_dc['Non Édités SB 4K'] + m_fox['Non Édités SB 4K'],
+            "Plafond Réel FR": tot_plaf,
             "SB 4K Détenus": tot_acq,
             "Exemplaires SB 4K": m_mcu['Exemplaires SB 4K'] + m_dc['Exemplaires SB 4K'] + m_fox['Exemplaires SB 4K'],
-            "Reste à Trouver": tot_plaf - tot_acq,
+            "Reste Réel à Trouver": tot_plaf - tot_acq,
             "% Complétion Réelle": f"{pct_all:.1f} %"
         }
 
@@ -3388,8 +3430,8 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
         # 1. TAB SYNTHÈSE GLOBALE
         # ----------------------------------------------------------------------
         with tab_syn:
-            st.subheader("1. Tableau de Bord en Temps Réel de votre Collection")
-            st.caption(f"Calculé automatiquement sur les **{len(df_coll)}** enregistrements actifs de votre base.")
+            st.subheader("1. Tableau de Bord Réel de votre Collection Steelbook 4K")
+            st.caption(f"Analyse synchronisée en temps réel sur les **{len(df_coll)}** enregistrements actifs de votre base.")
 
             df_disp_syn = pd.DataFrame([
                 {k: v for k, v in row.items() if not k.startswith('_')}
@@ -3399,9 +3441,9 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
 
             st.markdown("---")
             c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Plafond Réel Réalisable", f"{tot_plaf} films", f"sur {tot_cat} catalogue")
-            c2.metric("Steelbooks 4K en Stock", f"{tot_acq} titres", f"{pct_all:.1f} % d'avancement")
-            c3.metric("Reste Réel à Acquérir", f"{tot_plaf - tot_acq} titres", "manquants")
+            c1.metric("Plafond Réel FR", f"{tot_plaf} films", f"sur {tot_cat} au catalogue")
+            c2.metric("Steelbooks 4K Possédés", f"{tot_acq} titres", f"{pct_all:.1f} % de couverture")
+            c3.metric("Reste Réel à Trouver", f"{tot_plaf - tot_acq} titres", "manquants")
             c4.metric("Total Exemplaires 4K SB", f"{m_tot['Exemplaires SB 4K']} disques", "en collection")
 
             st.markdown("---")
@@ -3459,7 +3501,7 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
             if f_dc_arc: df_dc_view = df_dc_view[df_dc_view['sous_univers'].isin(f_dc_arc)]
 
             show_cols_dc = ['sous_univers', 'titre', 'annee', 'existe_sb4k', 'present', 'statut', 'qte_sb4k', 'formats', 'emplacement']
-            st.dataframe(df_dc_view[show_cols_dc].rename(columns={'sous_univers': 'Arc / Univers', 'titre': 'Titre du film', 'annee': 'Année', 'existe_sb4k': 'Existe en SB 4K', 'present': 'Présent DB', 'statut': 'Statut Steelbook 4K', 'qte_sb4k': 'Qté SB 4K', 'formats': 'Supports Détectés', 'emplacement': 'Emplacement WMS'}), use_container_width=True, hide_index=True)
+            st.dataframe(df_dc_view[show_cols_dc].rename(columns={'sous_univers': 'Arc / Univers', 'titre': 'Titre du film', 'annee': 'Année', 'existe_sb4k': 'Existe en SB 4K FR', 'present': 'Présent DB', 'statut': 'Statut Steelbook 4K', 'qte_sb4k': 'Qté SB 4K', 'formats': 'Supports Détectés', 'emplacement': 'Emplacement WMS'}), use_container_width=True, hide_index=True)
 
         # ----------------------------------------------------------------------
         # 4. TAB MARVEL HORS-MCU
@@ -3479,14 +3521,14 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
             if f_fox_fran: df_fox_view = df_fox_view[df_fox_view['sous_univers'].isin(f_fox_fran)]
 
             show_cols_fox = ['sous_univers', 'titre', 'annee', 'existe_sb4k', 'present', 'statut', 'qte_sb4k', 'formats', 'emplacement']
-            st.dataframe(df_fox_view[show_cols_fox].rename(columns={'sous_univers': 'Franchise', 'titre': 'Titre du film', 'annee': 'Année', 'existe_sb4k': 'Existe en SB 4K', 'present': 'Présent DB', 'statut': 'Statut Steelbook 4K', 'qte_sb4k': 'Qté SB 4K', 'formats': 'Supports Détectés', 'emplacement': 'Emplacement WMS'}), use_container_width=True, hide_index=True)
+            st.dataframe(df_fox_view[show_cols_fox].rename(columns={'sous_univers': 'Franchise', 'titre': 'Titre du film', 'annee': 'Année', 'existe_sb4k': 'Existe en SB 4K FR', 'present': 'Présent DB', 'statut': 'Statut Steelbook 4K', 'qte_sb4k': 'Qté SB 4K', 'formats': 'Supports Détectés', 'emplacement': 'Emplacement WMS'}), use_container_width=True, hide_index=True)
 
         # ----------------------------------------------------------------------
         # 5. TAB TITRES À ACHETER OU REMPLACER
         # ----------------------------------------------------------------------
         with tab_to_buy:
             st.subheader("🛒 Liste d'Acquisition & Remplacement Steelbook 4K")
-            st.markdown("Tous les films dont le Steelbook 4K existe sur le marché mais n'est **pas encore possédé** en 4K Steelbook dans votre base active :")
+            st.markdown("Films ayant eu une édition Steelbook 4K en France non encore détenus en Steelbook 4K dans votre base :")
 
             df_missing = df_live[(df_live['existe_sb4k'] == 'OUI') & (df_live['statut'] != 'OK - Steelbook 4K')].copy()
             st.info(f"**{len(df_missing)}** titres restent à acquérir pour atteindre les 100% de complétion réelle.")
@@ -3509,20 +3551,19 @@ elif menu == "11° Suivi Temps Réel Steelbook 4K (MCU / DC / Marvel Hors-MCU)":
             )
 
         # ----------------------------------------------------------------------
-        # 6. TAB NON ÉDITÉS
+        # 6. TAB NON ÉDITÉS EN STEELBOOK 4K EN FRANCE
         # ----------------------------------------------------------------------
         with tab_inex:
-            st.subheader("ℹ️ Titres N'Existant Pas en Steelbook 4K Ultra HD (11 Films)")
-            st.markdown("Ces 11 films du catalogue ne sont **pas comptabilisés dans le reste à trouver** car aucune édition physique officielle Steelbook 4K n'a été commercialisée :")
+            st.subheader("ℹ️ Titres N'Ayant Jamais Eu d'Édition Steelbook 4K en France")
+            st.markdown("Ces titres ne sont **pas comptabilisés dans le reste à acquérir** car aucune édition officielle Steelbook 4K n'a été commercialisée sur le marché français :")
             df_inex_view = df_live[df_live['existe_sb4k'] == 'NON']
             st.dataframe(
                 df_inex_view[['univers', 'sous_univers', 'titre', 'annee', 'present', 'formats', 'emplacement']].rename(
-                    columns={'univers': 'Univers', 'sous_univers': 'Arc / Franchise', 'titre': 'Titre du film', 'annee': 'Année', 'present': 'Présent Collection', 'formats': 'Édition Détenue', 'emplacement': 'Emplacement'}
+                    columns={'univers': 'Univers', 'sous_univers': 'Arc / Franchise', 'titre': 'Titre du film', 'annee': 'Année', 'present': 'Présent Collection', 'formats': 'Édition Détenue', 'emplacement': 'Emplacement WMS'}
                 ),
                 use_container_width=True,
                 hide_index=True
             )
-
 
 # FONCTION 4 : STATISTIQUES COMPLÈTES DE LA COLLECTION
 # ==============================================================================
